@@ -550,12 +550,14 @@ if (typeof module !== 'undefined') module.exports = Core;
   function graceStart(id) { var g = S.growth[id]; return (g && (g.kind === '타부서 이동' || g.kind === '업무 변경' || g.kind === '타팀에서 전입') && +g.year) ? +g.year : null; }
   // 휴직: 시작 연도(year) ~ 복직 연도(where, 비우면 진행 중). 휴직 연도는 3년 구간에서 건너뛴다
   function inLeave(id, yy) { var g = S.growth[id]; if (!g || g.kind !== '휴직' || !+g.year) return false; var e = parseInt(g.where, 10) || 9999; return yy >= +g.year && yy <= e; }
-  function evalYears(id, y) { var out = []; for (var yy = y; out.length < 3 && yy > y - 9; yy--) if (!inLeave(id, yy)) out.push(yy); return out; }
+  // 휴직 연도라도 내부 평가 대상자 명단에 있어 등급이 나온 해는 결과를 그대로 포함한다. 등급이 없는 휴직 연도만 건너뛴다
+  function skipYear(id, yy) { return inLeave(id, yy) && !gradeOf(yy, id); }
+  function evalYears(id, y) { var out = []; for (var yy = y; out.length < 3 && yy > y - 9; yy--) if (!skipYear(id, yy)) out.push(yy); return out; }
   function gStatus(y, id) {
     if (y < FIRST_DESIGN) return { state: 'ok' };
-    if (inLeave(id, y)) return { state: 'leave', why: '휴직 중 · 집계 제외' };
+    if (skipYear(id, y)) return { state: 'leave', why: '휴직 중 · 평가 없음 · 집계 제외' };
     var ys = evalYears(id, y), st = Core.growth(gradeOf(ys[2], id), gradeOf(ys[1], id), gradeOf(ys[0], id)), gs = graceStart(id);
-    if (st.state !== 'ok' && gs && y >= gs && y < gs + 2) return { state: 'grace', why: '유예 · ' + (gs + 2) + '년 결과로 재판정', orig: st, gs: gs };
+    if (gs && y >= gs && y < gs + 2) return { state: 'grace', why: (gs + 2) + '년 결과로 재판정', orig: st, gs: gs };
     return st;
   }
   function gBadge(st) {
@@ -867,7 +869,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   function stayStatus(g) {
     if (!g || !g.kind) return '';
     if (g.kind === '잔류(이동 없음)') return '이동 없음';
-    if (g.kind === '휴직') return g.year ? '휴직 ' + g.year + '~' + (parseInt(g.where, 10) || '진행 중') + ' · 해당 기간 평가는 3년 구간에서 제외' : '휴직 시작 연도 입력 필요';
+    if (g.kind === '휴직') return g.year ? '휴직 ' + g.year + '~' + (parseInt(g.where, 10) || '진행 중') + ' · 해당 기간에 평가 결과가 없으면 3년 구간에서 제외, 평가 대상자 명단에 있어 결과가 있으면 포함' : '휴직 시작 연도 입력 필요';
     if (g.kind === '퇴사') return '퇴사' + (+g.year ? ' (' + g.year + ')' : '') + ' · 집계 제외';
     var m = +g.year; if (!m) return '새 업무 시작 연도 입력 필요';
     var cy = new Date().getFullYear();
@@ -888,10 +890,10 @@ if (typeof module !== 'undefined') module.exports = Core;
     h += '<div class="card"><h3>해당 <small>' + hit.length + '명</small></h3>';
     if (!hit.length) h += '<div class="muted">해당자 없음</div>';
     else {
-      h += '<div class="tablewrap"><table><thead><tr><th>이름</th><th>소속</th><th>최근 3년</th><th>사유</th><th>지정 연도</th><th>이동 구분</th><th>새 업무 시작 연도</th><th>이동 후 부서·업무</th><th>유예·퇴사 상태</th><th>메모</th><th>최종 수정</th></tr></thead><tbody>';
+      h += '<div class="tablewrap"><table><thead><tr><th>이름</th><th>소속</th><th>최근 3년</th><th>사유</th><th>선정 연도<br><small>(평가 기준)</small></th><th>이동 구분</th><th>새 업무 시작 연도</th><th>이동 후 부서·업무</th><th>유예·퇴사 상태</th><th>메모</th><th>최종 수정</th></tr></thead><tbody>';
       hit.forEach(function (r) {
         var p = r[0], g = S.growth[p.id] || {};
-        h += '<tr><td class="click" data-act="open" data-id="' + esc(p.id) + '"><b>' + esc(p.name) + '</b></td><td class="small">' + esc((p.part || '').replace('장소데이터', '') + (p.cell ? ' · ' + p.cell : '')) + '</td><td>' + histChips(y, p.id) + '</td><td>' + gBadge(r[1]) + '</td><td>' + (designYear(y, p.id) || '') + '</td>' +
+        h += '<tr><td class="click" data-act="open" data-id="' + esc(p.id) + '"><b>' + esc(p.name) + '</b></td><td class="small">' + esc((p.part || '').replace('장소데이터', '') + (p.cell ? ' · ' + p.cell : '')) + '</td><td>' + histChips(y, p.id) + '</td><td>' + gBadge(r[1]) + '</td><td class="small">' + (function () { var d = designYear(y, p.id); return d ? d + '년 선정<br>→ ' + (d + 1) + '년 이동' : ''; })() + '</td>' +
           '<td><select data-g="kind" data-gid="' + esc(p.id) + '">' + GKINDS.map(function (k) { return '<option' + (g.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></td>' +
           '<td><input type="number" class="gy" data-g="year" data-gid="' + esc(p.id) + '" value="' + esc(g.year || '') + '" placeholder="' + y + '"></td>' +
           '<td><input data-g="where" data-gid="' + esc(p.id) + '" value="' + esc(g.where || '') + '" placeholder="부서·업무"></td><td class="small">' + esc(stayStatus(g)) + '</td>' +
@@ -906,7 +908,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     var inHit = {}; hit.forEach(function (r) { inHit[r[0].id] = 1; });
     var others = Object.keys(S.growth).filter(function (id) { var g = S.growth[id]; return g && g.kind && g.kind !== '잔류(이동 없음)' && !inHit[id]; });
     if (others.length) {
-      h += '<div class="card"><h3>이동 관리 중 <small>현재 해당 목록 밖 · ' + others.length + '명</small></h3><table class="plain"><tr><th>이름</th><th>이동 후 부서·업무</th><th>체류 가능 기간</th><th>메모</th></tr>' + others.map(function (id) { var g = S.growth[id]; return '<tr><td><b>' + esc(g.name || id) + '</b></td><td>' + esc(g.where || '') + '</td><td class="small">' + esc(stayStatus(g)) + '</td><td class="small">' + esc(g.note || '') + '</td></tr>'; }).join('') + '</table></div>';
+      h += '<div class="card"><h3>이동 기록 있음 <small>유예 종료 후 · 해당 목록 밖 · ' + others.length + '명</small></h3><table class="plain"><tr><th>이름</th><th>이동 후 부서·업무</th><th>체류 가능 기간</th><th>메모</th></tr>' + others.map(function (id) { var g = S.growth[id]; return '<tr><td><b>' + esc(g.name || id) + '</b></td><td>' + esc(g.where || '') + '</td><td class="small">' + esc(stayStatus(g)) + '</td><td class="small">' + esc(g.note || '') + '</td></tr>'; }).join('') + '</table></div>';
     }
     return h;
   }
@@ -981,7 +983,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     h += '<div class="card"><h3>이미 대상이던 사람 <small>' + ohit.length + '명 · 전년에도 해당</small></h3>' + (ohit.length ? tbl(['이름', '소속', '최근 3년', '사유', '이동·유예·휴직·퇴사 체크'], ohit.map(function (r) { return '<tr>' + who(r.p) + '<td>' + histChips(y, r.p.id) + '</td><td>' + gBadge(r.st) + '</td>' + gCtl(r.p) + '</tr>'; })) : '<div class="muted">없음</div>') + '<div class="muted small" style="margin-top:6px">타부서 이동·팀 내 업무 변경·타팀에서 전입을 고르고 새 업무 시작 연도(이동·업무 변경은 기본 내년, 전입은 올해)를 넣으면 시작 연도부터 3년간 유예가 되고, 셋째 해 결과로 다시 판정합니다. 퇴사를 고르면 모든 집계에서 빠집니다.</div></div>';
     if (D.grace.length) h += '<div class="card"><h3>유예 중인 사람 <small>' + D.grace.length + '명 · 이동·업무 변경 후 3년</small></h3>' + tbl(['이름', '소속', '최근 3년', '상태', '이동·유예·휴직·퇴사 체크'], D.grace.map(function (r) { return '<tr>' + who(r.p) + '<td>' + histChips(y, r.p.id) + '</td><td>' + gBadge(r.st) + ' <span class="small muted">' + esc((S.growth[r.p.id] || {}).where || '') + '</span></td>' + gCtl(r.p) + '</tr>'; })) + '</div>';
     if (D.prevHit.length) h += '<div class="card"><h3>' + D.prevY + '년 대상자는 올해 어떻게 되었나 <small>' + D.prevHit.length + '명</small></h3>' + tbl(['이름', '소속', '최근 3년(' + y + ' 기준)', '올해 상태', '체크'], D.prevHit.map(function (r) {
-      var st = r.left ? '<span class="gs mg">' + y + ' 시트에 없음 (이탈·이동·제외 확인)</span>' : (r.now && r.now.state === 'hit' ? '<span class="gs hit">계속 해당 · ' + r.now.why + '</span>' : '<span class="gs mg">해당 아님 (3년 구간 이동으로 해제)</span>');
+      var st = r.left ? '<span class="gs mg">' + y + ' 시트에 없음 (이탈·이동·제외 확인)</span>' : (r.now && r.now.state === 'hit' ? '<span class="gs hit">계속 해당 · ' + r.now.why + '</span>' : (r.now && r.now.state === 'grace') ? gBadge(r.now) :  '<span class="gs mg">해당 아님 (3년 구간 이동으로 해제)</span>');
       return '<tr>' + who(r.p) + '<td>' + (r.left ? histChips(D.prevY, r.p.id) : histChips(y, r.p.id)) + '</td><td>' + st + '</td>' + gCtl(r.p) + '</tr>'; })) + '<div class="muted small" style="margin-top:6px">해제된 사람도 이동 후 유예 기간(3년)이 남아 있을 수 있으니 이동 기록을 함께 확인하세요.</div></div>';
     var DH = designHistory(y);
     h += '<div class="card"><h3>연도별 대상자 선정 이력 <small>' + FIRST_DESIGN + '~' + y + ' · ' + DH.length + '명</small></h3><div class="muted small" style="margin-bottom:8px">제도 시작: 22·23·24년 평가로 24년 결과에서 첫 대상자를 선정해 25년에 이동. 이후 23~25 평가는 26년 이동, 24~26 평가로 ' + (y + 1) + '년 이동 대상자를 선정합니다. 옆의 체크 칸에 이동·업무 변경 기록을 넣으면(기본 시작 연도 = 선정 연도 + 1) 유예가 적용됩니다.</div>' +
