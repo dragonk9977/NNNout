@@ -1053,7 +1053,10 @@ if (typeof module !== 'undefined') module.exports = Core;
     h += '<div class="card"><h3>' + y + '년 설정</h3><div class="fgrid3"><label>근속 계산 기준일<input type="date" data-cfg="refDate" value="' + esc(cfg.refDate) + '"></label><label>근속 Group 기준 (만 N년)<input type="number" min="1" max="30" data-cfg="groupYears" value="' + cfg.groupYears + '"></label><label>성과 비중 % (역량 = 나머지)<input type="number" min="0" max="100" data-cfg="wPerf" value="' + cfg.wPerf + '"></label></div>' +
       '<div class="muted small" style="margin:10px 0 4px">등급 적정 비율 % (O · A · M · B · N)' + (qs !== 100 ? ' <span class="warn">— 합계 ' + qs + '% (100이 되어야 합니다)</span>' : '') + '</div><div class="qin">' + G.map(function (g, i) { return '<label>' + chip(g) + '<input type="number" min="0" max="100" data-cfg="q" data-i="' + i + '" value="' + cfg.quota[i] + '"></label>'; }).join('') + '</div><div class="muted small" style="margin-top:8px">인원 배분표: ' + (S.qtable ? '업로드한 회사 조견표' : '내장 조견표(2025 파일 기준)') + ' · 인원 1~' + qmax + '명은 표 값 그대로, 초과하면 최대잔여법으로 계산</div></div>';
     h += REMOTE ? '<div class="card"><h3>구글 시트 연동</h3><div class="muted small">데이터는 연결된 구글 스프레드시트에 저장되고, <b>접근권한</b> 시트에 등록된 사람만 열 수 있습니다. 시트에서 직접 고친 값은 약 20~60초 안에 이 화면에 반영되고, 이 화면에서 올린 엑셀은 시트에 쌓입니다. 같은 항목을 동시에 고치면 나중에 저장한 쪽이 남습니다.</div></div>' : '<div class="card"><h3>공유 (백업 파일 주고받기)</h3><label>내 이름 (성장지원 기록을 수정할 때 함께 남습니다)<input data-me="1" value="' + esc(S.me || '') + '" placeholder="예: 김대용" style="max-width:260px"></label><div class="muted small" style="margin-top:8px">다른 리더에게 받은 백업(.json)을 위 업로드 영역에 올리면 <b>내 데이터와 합쳐집니다</b>(같은 항목은 최근에 수정한 쪽 우선). 실시간 동기화는 되지 않으니, 변경 후 백업을 내려받아 공유해 주세요.</div></div>';
-    if (!REMOTE && !VIEW) h += '<div class="card"><h3>공유용 파일 만들기 (GitHub Pages 등에 게시)</h3><div class="muted small" style="margin-bottom:8px">지금 올려둔 데이터를 비밀번호로 암호화한 <b>data.enc.json</b> 파일로 만듭니다. 이 파일을 index.html과 같은 저장소 폴더에 올리면, 다른 사람이 같은 주소로 접속해 비밀번호를 입력하면 같은 현황을 볼 수 있습니다(보기 전용). 비밀번호는 주소와 다른 경로로 전달하세요. 파일이 공개 저장소에 있어도 비밀번호 없이는 열 수 없습니다.</div><div class="filters"><input type="password" id="shpw" placeholder="공유 비밀번호 (8자 이상)" style="max-width:240px"><label class="small"><input type="checkbox" id="shnoc"> 코멘트 제외</label><button class="btn" data-act="mkshare">공유용 파일 만들기</button></div><div class="muted small" id="shmsg" style="margin-top:6px"></div></div>';
+    if (!REMOTE && !VIEW) { var gh = ghLoad(); h += '<div class="card"><h3>공유 게시 (GitHub Pages)</h3><div class="muted small" style="margin-bottom:8px">지금 데이터를 비밀번호로 암호화해 <b>data.enc.json</b>으로 저장소에 바로 올립니다. 다른 사람은 같은 주소로 접속해 비밀번호를 입력하면 같은 현황을 봅니다(보기 전용). 올린 뒤 반영까지 1~2분 걸립니다. 비밀번호는 주소와 다른 경로로 전달하세요.</div>' +
+      '<div class="fgrid3"><label>저장소 (소유자/이름)<input id="ghrepo" value="' + esc(gh.repo) + '" placeholder="dragonk9977/NNNout"></label><label>브랜치<input id="ghbranch" value="' + esc(gh.branch) + '"></label><label>GitHub 토큰<input type="password" id="ghtoken" value="' + esc(gh.token) + '" placeholder="github_pat_…" autocomplete="off"></label></div>' +
+      '<div class="muted small" style="margin:6px 0">토큰은 GitHub → Settings → Developer settings → Fine-grained tokens에서 <b>이 저장소 하나만</b> 선택하고 권한 <b>Contents: Read and write</b>만 줘서 발급하세요(만료일 설정 권장). 토큰은 이 브라우저에만 저장되고 암호화 파일에는 들어가지 않습니다.</div>' +
+      '<div class="filters"><input type="password" id="shpw" placeholder="공유 비밀번호 (8자 이상)" style="max-width:240px"><label class="small"><input type="checkbox" id="shnoc"> 코멘트 제외</label><label class="small"><input type="checkbox" id="ghrem"' + (gh.remember ? ' checked' : '') + '> 이 브라우저에 토큰 기억</label><button class="btn" data-act="publish">게시</button><button class="btn ghost" data-act="mkshare">파일로 내려받기</button></div><div class="muted small" id="shmsg" style="margin-top:6px"></div></div>'; }
     h += '<div class="card"><h3>보관된 데이터</h3><table class="plain"><tr><th>연도</th><th>명단</th><th>점수 입력</th><th>등급 이력만</th></tr>' + allYears().map(function (yy) {
       var E = S.evals[yy] || {}, ks = Object.keys(E);
       return '<tr><td>' + yy + '</td><td>' + peopleOf(yy).length + '명</td><td>' + ks.filter(function (k) { return isNum(E[k].total); }).length + '명</td><td>' + ks.filter(function (k) { return E[k].hist; }).length + '명</td></tr>';
@@ -1308,6 +1311,32 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (REMOTE || !window.fetch || !/^https?:/.test(location.protocol) || !(window.crypto && crypto.subtle)) return;
     fetch('data.enc.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (pack) { if (pack && pack.v === 'enc1') askShared(pack); }).catch(function () {});
   }
+
+  function ghLoad() { var o = {}; try { o = JSON.parse(localStorage.getItem('evalmgr_gh') || '{}'); } catch (e) {} return { repo: o.repo || 'dragonk9977/NNNout', branch: o.branch || 'main', token: o.token || '', remember: !!o.token }; }
+  function ghPublish() {
+    var sm = $('#shmsg'), repo = $('#ghrepo').value.trim(), br = $('#ghbranch').value.trim() || 'main', tok = $('#ghtoken').value.trim(), pw = $('#shpw').value, rem = $('#ghrem').checked;
+    if (!(window.crypto && crypto.subtle)) { sm.textContent = '이 주소에서는 암호화를 쓸 수 없습니다. https 주소(GitHub Pages)에서 열어 주세요.'; return; }
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { sm.textContent = '저장소를 소유자/이름 형식으로 입력하세요.'; return; }
+    if (!tok) { sm.textContent = 'GitHub 토큰을 입력하세요.'; return; }
+    if (!pw || pw.length < 8) { sm.textContent = '공유 비밀번호를 8자 이상 입력하세요.'; return; }
+    try { localStorage.setItem('evalmgr_gh', JSON.stringify({ repo: repo, branch: br, token: rem ? tok : '' })); } catch (e) {}
+    var url = 'https://api.github.com/repos/' + repo + '/contents/data.enc.json', hd = { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' };
+    sm.textContent = '암호화하는 중…';
+    var errMsg = function (r) { return r.status === 401 ? '토큰이 올바르지 않거나 만료되었습니다.' : r.status === 403 ? '이 토큰에 쓰기 권한(Contents: Read and write)이 없습니다.' : r.status === 404 ? '저장소 또는 브랜치를 찾을 수 없습니다. 이름과 토큰이 허용한 저장소를 확인하세요.' : r.status === 409 || r.status === 422 ? '다른 변경과 충돌했습니다. 다시 눌러 주세요.' : '실패 (' + r.status + ')'; };
+    encryptState(pw, $('#shnoc').checked).then(function (t) {
+      sm.textContent = '저장소에 올리는 중…';
+      return fetch(url + '?ref=' + encodeURIComponent(br), { headers: hd, cache: 'no-store' }).then(function (r) {
+        if (r.status === 404) return null;
+        if (!r.ok) throw new Error(errMsg(r));
+        return r.json();
+      }).then(function (cur) {
+        var body = { message: '평가 현황 갱신 ' + new Date().toISOString().slice(0, 16).replace('T', ' '), content: btoa(t), branch: br };
+        if (cur && cur.sha) body.sha = cur.sha;
+        return fetch(url, { method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, hd), body: JSON.stringify(body) });
+      }).then(function (r) { if (!r.ok) throw new Error(errMsg(r)); });
+    }).then(function () { sm.textContent = '게시했습니다 (' + new Date().toLocaleTimeString('ko-KR') + '). 1~2분 뒤 같은 주소에서 새로고침하면 반영됩니다.'; })
+      .catch(function (er) { sm.textContent = '게시 실패: ' + (er && er.message ? er.message : er); });
+  }
   function download(name, text, type) {
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
@@ -1478,10 +1507,11 @@ if (typeof module !== 'undefined') module.exports = Core;
     else if (a === 'sync') { if (!dirtyAny()) reload(); else toast('저장 중인 변경이 있습니다. 잠시 후 다시 눌러 주세요.'); }
     else if (a === 'pick') { $('#file').click(); }
     else if (a === 'restorePick') { $('#fileRestore').click(); }
+    else if (a === 'publish') { ghPublish(); }
     else if (a === 'mkshare') {
       var spw = $('#shpw').value, sm = $('#shmsg');
       if (!(window.crypto && crypto.subtle)) { sm.textContent = '이 브라우저(또는 주소)에서는 암호화를 쓸 수 없습니다. https 주소에서 열어 주세요.'; return; }
-      if (!spw || spw.length < 8) { sm.textContent = '비밀번호를 8자 이상 입력하세요.'; return; }
+      if (!spw || spw.length < 8) { sm.textContent = '공유 비밀번호를 8자 이상 입력하세요.'; return; }
       sm.textContent = '만드는 중…';
       encryptState(spw, $('#shnoc').checked).then(function (t) { download('data.enc.json', t, 'application/json'); sm.textContent = 'data.enc.json을 내려받았습니다. index.html이 있는 저장소 폴더에 올려 주세요.'; }).catch(function (er) { sm.textContent = '실패: ' + er.message; });
     }
