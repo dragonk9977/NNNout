@@ -456,7 +456,9 @@ if (typeof module !== 'undefined') module.exports = Core;
   S.prov = S.prov || {};
   if (!S.yearPicked && S.year < 2026) S.year = 2026;
   var saveTimer = null;
+  var VIEW = null; // 공유 데이터(보기 전용) 모드: { ts, note }
   function save() {
+    if (VIEW) return;
     if (REMOTE) { clearTimeout(saveTimer); saveTimer = setTimeout(flush, 700); return; }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
@@ -1051,6 +1053,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     h += '<div class="card"><h3>' + y + '년 설정</h3><div class="fgrid3"><label>근속 계산 기준일<input type="date" data-cfg="refDate" value="' + esc(cfg.refDate) + '"></label><label>근속 Group 기준 (만 N년)<input type="number" min="1" max="30" data-cfg="groupYears" value="' + cfg.groupYears + '"></label><label>성과 비중 % (역량 = 나머지)<input type="number" min="0" max="100" data-cfg="wPerf" value="' + cfg.wPerf + '"></label></div>' +
       '<div class="muted small" style="margin:10px 0 4px">등급 적정 비율 % (O · A · M · B · N)' + (qs !== 100 ? ' <span class="warn">— 합계 ' + qs + '% (100이 되어야 합니다)</span>' : '') + '</div><div class="qin">' + G.map(function (g, i) { return '<label>' + chip(g) + '<input type="number" min="0" max="100" data-cfg="q" data-i="' + i + '" value="' + cfg.quota[i] + '"></label>'; }).join('') + '</div><div class="muted small" style="margin-top:8px">인원 배분표: ' + (S.qtable ? '업로드한 회사 조견표' : '내장 조견표(2025 파일 기준)') + ' · 인원 1~' + qmax + '명은 표 값 그대로, 초과하면 최대잔여법으로 계산</div></div>';
     h += REMOTE ? '<div class="card"><h3>구글 시트 연동</h3><div class="muted small">데이터는 연결된 구글 스프레드시트에 저장되고, <b>접근권한</b> 시트에 등록된 사람만 열 수 있습니다. 시트에서 직접 고친 값은 약 20~60초 안에 이 화면에 반영되고, 이 화면에서 올린 엑셀은 시트에 쌓입니다. 같은 항목을 동시에 고치면 나중에 저장한 쪽이 남습니다.</div></div>' : '<div class="card"><h3>공유 (백업 파일 주고받기)</h3><label>내 이름 (성장지원 기록을 수정할 때 함께 남습니다)<input data-me="1" value="' + esc(S.me || '') + '" placeholder="예: 김대용" style="max-width:260px"></label><div class="muted small" style="margin-top:8px">다른 리더에게 받은 백업(.json)을 위 업로드 영역에 올리면 <b>내 데이터와 합쳐집니다</b>(같은 항목은 최근에 수정한 쪽 우선). 실시간 동기화는 되지 않으니, 변경 후 백업을 내려받아 공유해 주세요.</div></div>';
+    if (!REMOTE && !VIEW) h += '<div class="card"><h3>공유용 파일 만들기 (GitHub Pages 등에 게시)</h3><div class="muted small" style="margin-bottom:8px">지금 올려둔 데이터를 비밀번호로 암호화한 <b>data.enc.json</b> 파일로 만듭니다. 이 파일을 index.html과 같은 저장소 폴더에 올리면, 다른 사람이 같은 주소로 접속해 비밀번호를 입력하면 같은 현황을 볼 수 있습니다(보기 전용). 비밀번호는 주소와 다른 경로로 전달하세요. 파일이 공개 저장소에 있어도 비밀번호 없이는 열 수 없습니다.</div><div class="filters"><input type="password" id="shpw" placeholder="공유 비밀번호 (8자 이상)" style="max-width:240px"><label class="small"><input type="checkbox" id="shnoc"> 코멘트 제외</label><button class="btn" data-act="mkshare">공유용 파일 만들기</button></div><div class="muted small" id="shmsg" style="margin-top:6px"></div></div>';
     h += '<div class="card"><h3>보관된 데이터</h3><table class="plain"><tr><th>연도</th><th>명단</th><th>점수 입력</th><th>등급 이력만</th></tr>' + allYears().map(function (yy) {
       var E = S.evals[yy] || {}, ks = Object.keys(E);
       return '<tr><td>' + yy + '</td><td>' + peopleOf(yy).length + '명</td><td>' + ks.filter(function (k) { return isNum(E[k].total); }).length + '명</td><td>' + ks.filter(function (k) { return E[k].hist; }).length + '명</td></tr>';
@@ -1261,6 +1264,50 @@ if (typeof module !== 'undefined') module.exports = Core;
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(gr), '성장지원');
     XLSX.writeFile(wb, y + '_평가결과.xlsx'); toast('Excel 파일을 내려받았습니다');
   }
+
+  // ---------- 공유용 암호화 파일 (GitHub Pages 등에 data.enc.json으로 게시) ----------
+  function b64(buf) { var s = '', u = new Uint8Array(buf); for (var i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+  function unb64(t) { var s = atob(t), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function deriveKey(pw, salt, usage) {
+    return crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']).then(function (km) {
+      return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: salt, iterations: 200000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, [usage]);
+    });
+  }
+  function encryptState(pw, noComments) {
+    var o = JSON.parse(JSON.stringify(S)); delete o.me;
+    if (noComments) Object.keys(o.evals || {}).forEach(function (y) { Object.keys(o.evals[y]).forEach(function (id) { var e = o.evals[y][id]; delete e.c1; delete e.c2; if (e.rv) delete e.rv.note; }); });
+    var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+    return deriveKey(pw, salt, 'encrypt').then(function (k) {
+      return crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv }, k, new TextEncoder().encode(JSON.stringify({ ts: new Date().toISOString().slice(0, 16).replace('T', ' '), noc: !!noComments, state: o })));
+    }).then(function (ct) { return JSON.stringify({ v: 'enc1', salt: b64(salt), iv: b64(iv), data: b64(ct) }); });
+  }
+  function decryptState(pw, pack) {
+    return deriveKey(pw, unb64(pack.salt), 'decrypt').then(function (k) { return crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(pack.iv) }, k, unb64(pack.data)); })
+      .then(function (pt) { return JSON.parse(new TextDecoder().decode(pt)); });
+  }
+  function askShared(pack) {
+    var old = $('#shr'); if (old) old.remove();
+    document.body.insertAdjacentHTML('beforeend', '<div id="shr" class="modal"><div class="mbox" style="max-width:380px"><h3>공유 데이터 열기</h3><div class="muted small" style="margin-bottom:8px">게시된 평가 현황을 보려면 공유받은 비밀번호를 입력하세요. 데이터는 이 브라우저 안에서만 복호화됩니다.</div><input type="password" id="shrpw" placeholder="비밀번호" style="width:100%"><div id="shrmsg" class="warn small" style="min-height:18px;margin-top:6px"></div><div class="btnrow"><button class="btn" id="shrgo">열기</button><button class="btn ghost" id="shrskip">내 브라우저 데이터 쓰기</button></div></div></div>');
+    var go = function () {
+      var pw = $('#shrpw').value; if (!pw) return;
+      $('#shrmsg').textContent = '여는 중…';
+      decryptState(pw, pack).then(function (o) {
+        try { sessionStorage.setItem('evalmgr_pw', pw); } catch (e) {}
+        VIEW = { ts: o.ts, noc: o.noc }; S = o.state; S.prov = S.prov || {}; S.growth = S.growth || {}; S.scope = S.scope || 'member';
+        S.yearPicked = false; if (S.year < 2026) S.year = 2026; memo = {};
+        var m = $('#shr'); if (m) m.remove(); render();
+      }).catch(function () { $('#shrmsg').textContent = '비밀번호가 맞지 않거나 파일이 손상되었습니다.'; });
+    };
+    $('#shrgo').addEventListener('click', go);
+    $('#shrpw').addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+    $('#shrskip').addEventListener('click', function () { var m = $('#shr'); if (m) m.remove(); });
+    var pw0 = null; try { pw0 = sessionStorage.getItem('evalmgr_pw'); } catch (e) {}
+    if (pw0) { $('#shrpw').value = pw0; go(); } else $('#shrpw').focus();
+  }
+  function tryShared() {
+    if (REMOTE || !window.fetch || !/^https?:/.test(location.protocol) || !(window.crypto && crypto.subtle)) return;
+    fetch('data.enc.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (pack) { if (pack && pack.v === 'enc1') askShared(pack); }).catch(function () {});
+  }
   function download(name, text, type) {
     var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
@@ -1407,7 +1454,8 @@ if (typeof module !== 'undefined') module.exports = Core;
       '<nav>' + TABS.map(function (t) { return '<button class="' + (UI.tab === t[0] ? 'on' : '') + '" data-act="tab" data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</nav>';
     var body = (REMOTE && SYNC.loading) ? '<div class="card empty">구글 시트에서 불러오는 중…</div>' : (REMOTE && SYNC.denied) ? '<div class="card empty"><h3>접근 권한이 없습니다</h3><p>' + esc(SYNC.denied) + ' 계정은 접근권한 시트에 등록되어 있지 않습니다.<br>관리자에게 이메일 등록을 요청해 주세요.</p></div>' : { dash: viewDash, roster: viewRoster, person: viewPerson, grade: viewGrade, growth: viewGrowth, chg: viewChg, hist: viewHist, data: viewData }[UI.tab](y);
     var ban = (S.prov[y] && S.rosters[y] && peopleOf(y).some(function (p) { return p.title === '팀원' && Core.groupOf(p, cfgOf(y)) === null; })) ? '<div class="banner">⚠ 임시 명단입니다 (' + (function () { var pk = Object.keys(S.rosters).map(Number).filter(function (k) { return k < y; }).pop(); return pk && S.rosters[pk] && !S.prov[pk] ? pk + '년 명단 복사 + 평가 시트 인원 반영' : '평가 시트의 인원·파트·Group으로 구성'; })() + '). 회사에서 받은 대상자 명단(.xlsx)을 데이터·설정 탭에 올리면 근속·직책까지 정확한 명단으로 교체됩니다.</div>' : '';
-    $('#app').innerHTML = head + '<main>' + ban + body + '</main>';
+    var vb = VIEW ? '<div class="banner">🔒 공유 데이터 (보기 전용) · 게시 ' + esc(VIEW.ts) + (VIEW.noc ? ' · 코멘트 제외' : '') + ' — 이 화면에서 바꾼 내용은 저장되지 않고, 새로고침하면 사라집니다.</div>' : '';
+    $('#app').innerHTML = head + '<main>' + vb + ban + body + '</main>';
     var d = $('#drop'); if (d) {
       ['dragover', 'dragenter'].forEach(function (ev) { d.addEventListener(ev, function (e) { e.preventDefault(); d.classList.add('over'); }); });
       ['dragleave', 'drop'].forEach(function (ev) { d.addEventListener(ev, function (e) { e.preventDefault(); d.classList.remove('over'); }); });
@@ -1430,6 +1478,13 @@ if (typeof module !== 'undefined') module.exports = Core;
     else if (a === 'sync') { if (!dirtyAny()) reload(); else toast('저장 중인 변경이 있습니다. 잠시 후 다시 눌러 주세요.'); }
     else if (a === 'pick') { $('#file').click(); }
     else if (a === 'restorePick') { $('#fileRestore').click(); }
+    else if (a === 'mkshare') {
+      var spw = $('#shpw').value, sm = $('#shmsg');
+      if (!(window.crypto && crypto.subtle)) { sm.textContent = '이 브라우저(또는 주소)에서는 암호화를 쓸 수 없습니다. https 주소에서 열어 주세요.'; return; }
+      if (!spw || spw.length < 8) { sm.textContent = '비밀번호를 8자 이상 입력하세요.'; return; }
+      sm.textContent = '만드는 중…';
+      encryptState(spw, $('#shnoc').checked).then(function (t) { download('data.enc.json', t, 'application/json'); sm.textContent = 'data.enc.json을 내려받았습니다. index.html이 있는 저장소 폴더에 올려 주세요.'; }).catch(function (er) { sm.textContent = '실패: ' + er.message; });
+    }
     else if (a === 'backup') { download('평가관리_백업_' + new Date().toISOString().slice(0, 10) + (S.me ? '_' + S.me : '') + '.json', JSON.stringify(S), 'application/json'); }
     else if (a === 'exportXlsx') exportXlsx();
     else if (a === 'reset' && REMOTE) { toast('구글 시트 연동 모드에서는 초기화할 수 없습니다. 시트에서 직접 지워 주세요.'); }
@@ -1496,6 +1551,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   // 테스트용 노출
   window.__app = { SYNC: SYNC, flush: flush, reload: reload, poll: poll, stateToTables: stateToTables, tablesToState: tablesToState, S: function () { return S; }, handleFiles: handleFiles, render: render, UI: UI, calc: calc, mergeEvals: mergeEvals };
   render();
+  tryShared();
   if (REMOTE) { reload(true); setInterval(poll, 20000); document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); }); }
 })();
 
