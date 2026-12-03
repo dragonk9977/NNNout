@@ -631,7 +631,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       var nm = function (a) { return a.slice(0, 6).map(function (r) { return esc(r.p.name); }).join(', ') + (a.length > 6 ? ' 외 ' + (a.length - 6) + '명' : ''); };
       return '<div class="card"><h3>' + y + ' 변동·위험 요약 <small><a class="click" style="cursor:pointer;color:#0a7" data-act="tab" data-v="chg">자세히 보기 →</a></small></h3><div class="small" style="line-height:1.9">' +
         '새로 성장지원 해당 <b>' + nh.length + '명</b>' + (nh.length ? ' (' + nm(nh) + ')' : '') + '<br>내년 주의 <b>' + D.next.length + '명</b>' + (D.next.length ? ' (' + nm(D.next) + ')' : '') +
-        '<br>신규 인원 <b>' + D.added.length + '명</b> · 이탈·제외 추정 <b>' + D.gone.length + '명</b> · 파트 이동 <b>' + D.moved.length + '명</b></div></div>';
+        '<br>타팀 전입·신규 <b>' + D.added.length + '명</b> · 복직 <b>' + D.returned.length + '명</b> · 우리 팀에서 빠짐 <b>' + D.gone.length + '명</b> · 파트 이동 <b>' + D.moved.length + '명</b></div></div>';
     })();
     h += growthCard(y, R);
 
@@ -890,13 +890,12 @@ if (typeof module !== 'undefined') module.exports = Core;
   function viewGrowth(y) {
     var R = peopleOf(y); if (!R.length) return onboarding();
     var rows = R.map(function (p) { return [p, gStatus(y, p.id)]; });
-    var hit = rows.filter(function (r) { return r[1].state === 'hit' || r[1].state === 'grace'; }), risk = rows.filter(function (r) { return r[1].state === 'risk'; });
+    var hit = rows.filter(function (r) { return r[1].state === 'hit'; }), grace = rows.filter(function (r) { return r[1].state === 'grace'; }), risk = rows.filter(function (r) { return r[1].state === 'risk'; });
     var h = '<div class="card"><h3>성장지원 대상 현황 <small>' + (y - 2) + '~' + y + '</small></h3><div class="muted small">B 3회 · N 3회 · 타 등급 포함 N 2회가 해당입니다. 이 제도는 22·23·24년 평가로 24년 결과에서 첫 대상자를 선정해 25년에 처음 이동시킨 것이 시작이고, 그 이후 매년 최근 3개년(X-2~X)으로 선정해 다음 해에 이동합니다. 해당자가 타부서로 이동하거나 팀 내에서 업무를 바꾸거나, 다른 팀에서 우리 팀으로 전입해 온 경우 새 업무 시작 연도부터 3년(예: 27·28·29)은 유예로 표시하고, 셋째 해 결과까지 새 업무 3년치로 다시 판정합니다. 그때도 대상이면 그다음 해(30년)에 다시 이동합니다. 휴직자는 체크 칸의 휴직 시작·복직 연도를 넣으면(전입·이동과 함께 입력할 수 있습니다) 그 기간이 3년 구간에서 제외되고(성장지원 탭에서는 이동 후 부서·업무 칸에 복직 연도), 퇴사자는 퇴사로 체크하면 모든 집계에서 빠집니다. (입력한 내용은 이 브라우저에 저장되며 백업에 포함됩니다)</div></div>';
-    h += '<div class="card"><h3>해당 <small>' + hit.length + '명</small></h3>';
-    if (!hit.length) h += '<div class="muted">해당자 없음</div>';
-    else {
+    var gTable = function (list) {
+      var h = '';
       h += '<div class="tablewrap"><table><thead><tr><th>이름</th><th>소속</th><th>최근 3년</th><th>사유</th><th>선정 연도<br><small>(평가 기준)</small></th><th>이동 구분</th><th>새 업무 시작 연도</th><th>이동 후 부서·업무</th><th>유예·퇴사 상태</th><th>메모</th><th>최종 수정</th></tr></thead><tbody>';
-      hit.forEach(function (r) {
+      list.forEach(function (r) {
         var p = r[0], g = S.growth[p.id] || {};
         h += '<tr><td class="click" data-act="open" data-id="' + esc(p.id) + '"><b>' + esc(p.name) + '</b></td><td class="small">' + esc((p.part || '').replace('장소데이터', '') + (p.cell ? ' · ' + p.cell : '')) + '</td><td>' + histChips(y, p.id) + '</td><td>' + gBadge(r[1]) + '</td><td class="small">' + (function () { var d = designYear(y, p.id); return d ? d + '년 선정<br>→ ' + (d + 1) + '년 이동' : ''; })() + '</td>' +
           '<td><select data-g="kind" data-gid="' + esc(p.id) + '">' + GKINDS.map(function (k) { return '<option' + (g.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></td>' +
@@ -905,12 +904,15 @@ if (typeof module !== 'undefined') module.exports = Core;
           '<td><input data-g="note" data-gid="' + esc(p.id) + '" value="' + esc(g.note || '') + '" placeholder="메모"></td><td class="small muted">' + (g.ts ? esc((g.by || '') + ' ' + new Date(g.ts).toISOString().slice(0, 10)) : '') + '</td></tr>';
       });
       h += '</tbody></table></div>';
-    }
-    h += '</div><div class="card"><h3>사전 점검 (이번 해 B 또는 N을 받으면 해당) <small>' + risk.length + '명</small></h3>';
+      return h;
+    };
+    h += '<div class="card"><h3>해당 <small>' + hit.length + '명 · 유예 제외, 실제 대상자</small></h3>' + (hit.length ? gTable(hit) : '<div class="muted">해당자 없음</div>') + '</div>';
+    h += '<div class="card"><h3>유예 중 <small>' + grace.length + '명 · 이동·업무 변경·전입 후 3년</small></h3>' + (grace.length ? gTable(grace) : '<div class="muted">유예 중인 사람 없음</div>') + '</div>';
+    h += '<div class="card"><h3>사전 점검 (이번 해 B 또는 N을 받으면 해당) <small>' + risk.length + '명</small></h3>';
     if (!risk.length) h += '<div class="muted">주의 대상 없음</div>';
     else h += '<div class="tablewrap"><table class="plain"><tr><th>이름</th><th>소속</th><th>최근 3년</th><th>상태</th></tr>' + risk.map(function (r) { var p = r[0]; return '<tr class="click" data-act="open" data-id="' + esc(p.id) + '"><td><b>' + esc(p.name) + '</b></td><td class="small">' + esc((p.part || '').replace('장소데이터', '') + (p.cell ? ' · ' + p.cell : '')) + '</td><td>' + histChips(y, p.id) + '</td><td>' + gBadge(r[1]) + '</td></tr>'; }).join('') + '</table></div>';
     h += '</div>';
-    var inHit = {}; hit.forEach(function (r) { inHit[r[0].id] = 1; });
+    var inHit = {}; hit.concat(grace).forEach(function (r) { inHit[r[0].id] = 1; });
     var others = Object.keys(S.growth).filter(function (id) { var g = S.growth[id]; return g && g.kind && g.kind !== '잔류(이동 없음)' && !inHit[id]; });
     if (others.length) {
       h += '<div class="card"><h3>이동 기록 있음 <small>유예 종료 후 · 해당 목록 밖 · ' + others.length + '명</small></h3><table class="plain"><tr><th>이름</th><th>이동 후 부서·업무</th><th>체류 가능 기간</th><th>메모</th></tr>' + others.map(function (id) { var g = S.growth[id]; return '<tr><td><b>' + esc(g.name || id) + '</b></td><td>' + esc(g.where || '') + '</td><td class="small">' + esc(stayStatus(g, id)) + '</td><td class="small">' + esc(g.note || '') + '</td></tr>'; }).join('') + '</table></div>';
@@ -948,10 +950,16 @@ if (typeof module !== 'undefined') module.exports = Core;
     var leftAll = {}; allPeople(y).concat(prevAll).forEach(function (p) { if (isLeft(p.id)) leftAll[p.id] = p; });
     var left = Object.keys(leftAll).map(function (k) { return leftAll[k]; });
     var gone = prevAll.filter(function (p) { return prevY && !curIds[p.id] && !isLeft(p.id); });
+    // 전년 명단에 없던 사람 중 우리 팀 평가 이력이 있거나 휴직 기록이 있으면 복직으로 분류, 나머지는 타팀 전입·신규
+    var hadGrade = function (id) { for (var k = y - 8; k < y; k++) if (gradeOf(k, id)) return true; return false; };
+    var returned = added.filter(function (p) { return hadGrade(p.id) || +(S.growth[p.id] || {}).leaveFrom; });
+    added = added.filter(function (p) { return returned.indexOf(p) < 0; });
+    var goneLeave = gone.filter(function (p) { return inLeave(p.id, y); });
+    gone = gone.filter(function (p) { return goneLeave.indexOf(p) < 0; });
     var moved = R.filter(function (p) { return prevById[p.id] && prevById[p.id].part !== p.part; }).map(function (p) { return { p: p, from: prevById[p.id].part }; });
     var cfgP = prevY ? cfgOf(prevY) : null, cfgC = cfgOf(y);
     var regroup = R.filter(function (p) { return prevById[p.id] && p.title === '팀원'; }).map(function (p) { return { p: p, a: Core.groupOf(prevById[p.id], cfgP), b: Core.groupOf(p, cfgC) }; }).filter(function (r) { return r.a && r.b && r.a !== r.b; });
-    return { prevY: prevY, prevHit: prevHit, grace: grace, onLeave: onLeave, left: left, R: R, hit: hit, risk: risk, next: next, added: added, gone: gone, moved: moved, regroup: regroup };
+    return { prevY: prevY, prevHit: prevHit, grace: grace, onLeave: onLeave, returned: returned, goneLeave: goneLeave, left: left, R: R, hit: hit, risk: risk, next: next, added: added, gone: gone, moved: moved, regroup: regroup };
   }
 
   // 연도별 대상자 선정 이력: 윈도우 (X-2~X) 결과로 X년에 선정 → X+1년 이동
@@ -984,8 +992,8 @@ if (typeof module !== 'undefined') module.exports = Core;
       kpi('새로 성장지원 해당', nhit.length + '명', y + ' 등급 반영 기준') +
       kpi('이미 해당 중', ohit.length + '명', '전년부터 이어짐') +
       kpi('내년 주의', D.next.length + '명', '한 번 더 N·B면 해당') +
-      kpi('신규 인원', D.added.length + '명', D.prevY ? D.prevY + ' 명단에 없음' : '비교할 전년 명단 없음') +
-      kpi('이탈·제외 추정', D.gone.length + '명', y + ' 평가 시트에 없음') +
+      kpi('타팀 전입·신규', D.added.length + '명', D.prevY ? '복직 ' + D.returned.length + '명은 별도 분류' : '비교할 전년 명단 없음') +
+      kpi('우리 팀에서 빠짐', D.gone.length + '명', '휴직 중 ' + D.goneLeave.length + '명은 별도') +
       kpi('유예 · 휴직 · 퇴사', D.grace.length + ' · ' + D.onLeave.length + ' · ' + D.left.length + '명', '새 업무 3년 유예 · 휴직 기간 제외 · 퇴사 집계 제외') + '</div>';
     if (scoredY < R0.length * 0.8) h += '<div class="banner">⚠ ' + y + '년 등급이 반영된 인원이 ' + scoredY + ' / ' + R0.length + '명입니다. 올해 평가 파일을 올리면 새로 해당되는 사람이 정확히 나옵니다. (지금은 전년까지 기록 기준 사전 점검이 섞여 있습니다)</div>';
     var tbl = function (head, rows) { return '<div class="tablewrap"><table class="plain"><tr>' + head.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr>' + rows.join('') + '</table></div>'; };
@@ -1009,9 +1017,12 @@ if (typeof module !== 'undefined') module.exports = Core;
     h += '<div class="card"><h3>명단 변동 <small>' + (D.prevY ? D.prevY + ' → ' + y : '') + '</small></h3>';
     if (!D.prevY) h += '<div class="muted">비교할 전년 명단이 없습니다.</div>';
     else {
-      h += '<h4>신규 ' + D.added.length + '명 <small class="muted">(' + D.prevY + ' 명단에 없음 · 입사·전입·복직·직책 변경 가능)</small></h4>' + (D.added.length ? tbl(['이름', '소속', '근속 Group', '최근 3년', '전입·휴직·퇴사 체크'], D.added.map(function (p) { var g = Core.groupOf(p, cfgOf(y)); return '<tr>' + who(p) + '<td class="small">' + (g ? 'Group ' + g : '–') + '</td><td>' + histChips(y, p.id) + '</td>' + gCtl(p) + '</tr>'; })) : '<div class="muted small">없음</div>');
-      h += '<h4 style="margin-top:12px">이탈·제외 추정 ' + D.gone.length + '명 <small class="muted">(' + y + ' 평가 시트에 없음 · 퇴사·이동·직책 변경·평가 제외 가능, 사유는 명단 확인)</small></h4>' + (D.gone.length ? tbl(['이름', '소속', '전년 등급', '비고', '퇴사 체크'], D.gone.map(function (p) { return '<tr><td><b>' + esc(p.name) + '</b></td><td class="small">' + esc((p.part || '').replace('장소데이터', '') + (p.cell ? ' · ' + p.cell : '')) + '</td><td>' + chip(gradeOf(D.prevY, p.id)) + '</td><td class="small">' + esc(p.status && p.status !== '재직' ? p.status : '') + '</td>' + gCtl(p) + '</tr>'; })) : '<div class="muted small">없음</div>');
-      h += '<h4 style="margin-top:12px">파트 이동 ' + D.moved.length + '명</h4>' + (D.moved.length ? tbl(['이름', '이전 파트', '현재 파트'], D.moved.map(function (r) { return '<tr class="click" data-act="open" data-id="' + esc(r.p.id) + '"><td><b>' + esc(r.p.name) + '</b></td><td class="small">' + esc(r.from) + '</td><td class="small">' + esc(r.p.part) + '</td></tr>'; })) : '<div class="muted small">없음</div>');
+      var gloss = function (t, n, sub) { return '<h4 style="margin-top:12px">' + t + ' ' + n + '명 <small class="muted">(' + sub + ')</small></h4>'; };
+      h += '<h4>타팀에서 우리 팀으로 (전입·신규) ' + D.added.length + '명 <small class="muted">(' + D.prevY + ' 명단에 없고 우리 팀 평가 이력도 없음 · 전입이면 체크 칸에서 타팀에서 전입 선택)</small></h4>' + (D.added.length ? tbl(['이름', '소속', '근속 Group', '최근 3년', '전입·휴직·퇴사 체크'], D.added.map(function (p) { var g = Core.groupOf(p, cfgOf(y)); return '<tr>' + who(p) + '<td class="small">' + (g ? 'Group ' + g : '–') + '</td><td>' + histChips(y, p.id) + '</td>' + gCtl(p) + '</tr>'; })) : '<div class="muted small">없음</div>');
+      h += gloss('휴직 후 복직', D.returned.length, D.prevY + ' 명단에는 없지만 이전 평가 이력이 있는 사람 · 휴직 기간을 체크 칸에 넣어 두면 3년 구간에서 제외') + (D.returned.length ? tbl(['이름', '소속', '근속 Group', '최근 3년', '복직 추정 근거', '전입·휴직·퇴사 체크'], D.returned.map(function (p) { var g = Core.groupOf(p, cfgOf(y)), lg = S.growth[p.id] || {}; return '<tr>' + who(p) + '<td class="small">' + (g ? 'Group ' + g : '–') + '</td><td>' + histChips(y, p.id) + '</td><td class="small">' + (+lg.leaveFrom ? '휴직 기록 ' + lg.leaveFrom + '~' + (lg.leaveTo || '진행 중') : '이전 평가 이력 있음 · 휴직 기록 없음') + '</td>' + gCtl(p) + '</tr>'; })) : '<div class="muted small">없음</div>');
+      h += gloss('우리 팀에서 빠진 사람', D.gone.length, y + ' 평가 시트에 없음 · 타부서 이동·퇴사·휴직·평가 제외 중 확인. 휴직이면 체크 칸에서 휴직 체크') + (D.gone.length ? tbl(['이름', '소속', '전년 등급', '비고', '타부서 이동·휴직·퇴사 체크'], D.gone.map(function (p) { return '<tr><td><b>' + esc(p.name) + '</b></td><td class="small">' + esc((p.part || '').replace('장소데이터', '') + (p.cell ? ' · ' + p.cell : '')) + '</td><td>' + chip(gradeOf(D.prevY, p.id)) + '</td><td class="small">' + esc(p.status && p.status !== '재직' ? p.status : '') + '</td>' + gCtl(p) + '</tr>'; })) : '<div class="muted small">없음</div>');
+      if (D.goneLeave.length) h += gloss('휴직 중 (평가 시트에 없음)', D.goneLeave.length, '휴직으로 체크됨') + tbl(['이름', '소속', '전년 등급', '휴직', '체크'], D.goneLeave.map(function (p) { var lg = S.growth[p.id] || {}; return '<tr><td><b>' + esc(p.name) + '</b></td><td class="small">' + esc((p.part || '').replace('장소데이터', '')) + '</td><td>' + chip(gradeOf(D.prevY, p.id)) + '</td><td class="small">' + lg.leaveFrom + '~' + (lg.leaveTo || '진행 중') + '</td>' + gCtl(p) + '</tr>'; }));
+      h += '<h4 style="margin-top:12px">우리 팀 내 파트 이동 ' + D.moved.length + '명</h4>' + (D.moved.length ? tbl(['이름', '이전 파트', '현재 파트'], D.moved.map(function (r) { return '<tr class="click" data-act="open" data-id="' + esc(r.p.id) + '"><td><b>' + esc(r.p.name) + '</b></td><td class="small">' + esc(r.from) + '</td><td class="small">' + esc(r.p.part) + '</td></tr>'; })) : '<div class="muted small">없음</div>');
       h += '<h4 style="margin-top:12px">근속 Group 변경 ' + D.regroup.length + '명 <small class="muted">(만 ' + cfgOf(D.prevY).groupYears + '년 → 만 ' + cfgOf(y).groupYears + '년 기준 및 근속 경과 반영)</small></h4>' + (D.regroup.length ? tbl(['이름', '소속', D.prevY, y], D.regroup.map(function (r) { return '<tr class="click" data-act="open" data-id="' + esc(r.p.id) + '"><td><b>' + esc(r.p.name) + '</b></td><td class="small">' + esc((r.p.part || '').replace('장소데이터', '')) + '</td><td>Group ' + r.a + '</td><td>Group ' + r.b + '</td></tr>'; })) : '<div class="muted small">없음</div>');
     }
     return h + '</div>';
