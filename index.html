@@ -76,6 +76,7 @@ details{margin-top:8px}summary{cursor:pointer;color:var(--mut)}
 .cmt{white-space:pre-wrap;background:#F8FAFC;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px;margin-top:4px}
 .gs.mg{background:#E6F4FF;color:#1D4ED8}.gy{width:90px}
 h4{margin:6px 0;font-size:13px}
+.gctl{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:290px}.gctl select{max-width:130px}.lv{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;color:#6B7A8C}
 </style></head>
 <body><div id="app"></div><div id="toast"></div>
 <script>/*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
@@ -894,13 +895,13 @@ if (typeof module !== 'undefined') module.exports = Core;
     h += '<div class="card"><h3>해당 <small>' + hit.length + '명</small></h3>';
     if (!hit.length) h += '<div class="muted">해당자 없음</div>';
     else {
-      h += '<div class="tablewrap"><table><thead><tr><th>이름</th><th>소속</th><th>최근 3년</th><th>사유</th><th>선정 연도<br><small>(평가 기준)</small></th><th>이동 구분</th><th>새 업무 시작 연도</th><th>이동 후 부서·업무</th><th>휴직(시작~복직)</th><th>유예·퇴사 상태</th><th>메모</th><th>최종 수정</th></tr></thead><tbody>';
+      h += '<div class="tablewrap"><table><thead><tr><th>이름</th><th>소속</th><th>최근 3년</th><th>사유</th><th>선정 연도<br><small>(평가 기준)</small></th><th>이동 구분</th><th>새 업무 시작 연도</th><th>이동 후 부서·업무</th><th>유예·퇴사 상태</th><th>메모</th><th>최종 수정</th></tr></thead><tbody>';
       hit.forEach(function (r) {
         var p = r[0], g = S.growth[p.id] || {};
         h += '<tr><td class="click" data-act="open" data-id="' + esc(p.id) + '"><b>' + esc(p.name) + '</b></td><td class="small">' + esc((p.part || '').replace('장소데이터', '') + (p.cell ? ' · ' + p.cell : '')) + '</td><td>' + histChips(y, p.id) + '</td><td>' + gBadge(r[1]) + '</td><td class="small">' + (function () { var d = designYear(y, p.id); return d ? d + '년 선정<br>→ ' + (d + 1) + '년 이동' : ''; })() + '</td>' +
           '<td><select data-g="kind" data-gid="' + esc(p.id) + '">' + GKINDS.map(function (k) { return '<option' + (g.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></td>' +
-          '<td><input type="number" class="gy" data-g="year" data-gid="' + esc(p.id) + '" value="' + esc(g.year || '') + '" placeholder="' + y + '"></td>' +
-          '<td><input data-g="where" data-gid="' + esc(p.id) + '" value="' + esc(g.where || '') + '" placeholder="부서·업무"></td><td class="nowrap"><input type="number" class="gy" data-g="leaveFrom" data-gid="' + esc(p.id) + '" value="' + esc(g.leaveFrom || '') + '" placeholder="시작"> ~ <input type="number" class="gy" data-g="leaveTo" data-gid="' + esc(p.id) + '" value="' + esc(g.leaveTo || '') + '" placeholder="복직"></td><td class="small">' + esc(stayStatus(g, p.id)) + '</td>' +
+          '<td><input type="number" class="gy" data-g="year" data-gid="' + esc(p.id) + '" value="' + esc(g.year || '') + '" placeholder="' + y + '">' + leaveCtl(p.id) + '</td>' +
+          '<td><input data-g="where" data-gid="' + esc(p.id) + '" value="' + esc(g.where || '') + '" placeholder="부서·업무"></td><td class="small">' + esc(stayStatus(g, p.id)) + '</td>' +
           '<td><input data-g="note" data-gid="' + esc(p.id) + '" value="' + esc(g.note || '') + '" placeholder="메모"></td><td class="small muted">' + (g.ts ? esc((g.by || '') + ' ' + new Date(g.ts).toISOString().slice(0, 10)) : '') + '</td></tr>';
       });
       h += '</tbody></table></div>';
@@ -964,10 +965,14 @@ if (typeof module !== 'undefined') module.exports = Core;
     });
     return rows;
   }
+  // 휴직 체크: 체크하면 시작·복직 연도 입력칸이 연도 옆에 나타난다
+  function leaveCtl(id) {
+    var g = S.growth[id] || {}, on = !!(+g.leaveFrom || g.leaveOn);
+    return ' <label class="small lv"><input type="checkbox" data-gleave="' + esc(id) + '"' + (on ? ' checked' : '') + '> 휴직</label>' + (on ? ' <input type="number" class="gy" data-g="leaveFrom" data-gid="' + esc(id) + '" value="' + esc(g.leaveFrom || '') + '" placeholder="시작"> ~ <input type="number" class="gy" data-g="leaveTo" data-gid="' + esc(id) + '" value="' + esc(g.leaveTo || '') + '" placeholder="복직">' : '');
+  }
   function gCtl(p, dy) {
     var g = S.growth[p.id] || {};
-    return '<td class="nowrap"><select data-g="kind" data-gid="' + esc(p.id) + '"' + (dy ? ' data-dy="' + dy + '"' : '') + '>' + GKINDS.map(function (k) { return '<option' + (g.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select> <input type="number" class="gy" data-g="year" data-gid="' + esc(p.id) + '" value="' + esc(g.year || '') + '" placeholder="시작연도">' +
-      '<div class="small muted" style="margin-top:3px">휴직 <input type="number" class="gy" data-g="leaveFrom" data-gid="' + esc(p.id) + '" value="' + esc(g.leaveFrom || '') + '" placeholder="시작"> ~ <input type="number" class="gy" data-g="leaveTo" data-gid="' + esc(p.id) + '" value="' + esc(g.leaveTo || '') + '" placeholder="복직"></div></td>';
+    return '<td><div class="gctl"><select data-g="kind" data-gid="' + esc(p.id) + '"' + (dy ? ' data-dy="' + dy + '"' : '') + '>' + GKINDS.map(function (k) { return '<option' + (g.kind === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select> <input type="number" class="gy" data-g="year" data-gid="' + esc(p.id) + '" value="' + esc(g.year || '') + '" placeholder="시작연도">' + leaveCtl(p.id) + '</div></td>';
   }
   function viewChg(y) {
     var R0 = peopleOf(y); if (!R0.length) return onboarding();
@@ -1449,6 +1454,13 @@ if (typeof module !== 'undefined') module.exports = Core;
     }
     if (t.dataset.me) { S.me = t.value.trim(); touch(); return; }
     if (t.dataset.scope) { S.scope = t.value; touch(); render(); return; }
+    if (t.dataset.gleave) {
+      var lid = t.dataset.gleave, lg = S.growth[lid] || (S.growth[lid] = {});
+      var lp = allPeople(S.year).filter(function (q) { return q.id === lid; })[0]; if (lp) { lg.name = lp.name; lg.part = lp.part; }
+      if (t.checked) lg.leaveOn = true; else { lg.leaveOn = false; lg.leaveFrom = ''; lg.leaveTo = ''; }
+      lg.ts = Date.now(); lg.by = S.me || '';
+      touch('growth:' + lid); render(); return;
+    }
     if (t.dataset.g) {
       var gid = t.dataset.gid, gr = S.growth[gid] || (S.growth[gid] = {});
       var pp = allPeople(S.year).filter(function (q) { return q.id === gid; })[0]; if (pp) { gr.name = pp.name; gr.part = pp.part; }
